@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RED LIGHT / GREEN LIGHT</title>
+<style>
+  :root{
+    --ink:#0a0a0a;
+    --paper:#ffffff;
+    --grey:#e8e8e8;
+    --grey-mid:#c7c7c7;
+    --grey-dark:#4a4a4a;
+    --green:#17c964;
+    --green-glow: rgba(23,201,100,0.45);
+    --red:#ff2d3d;
+    --red-glow: rgba(255,45,61,0.5);
+    --gold:#d4af37;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    overflow-x:hidden;
+    letter-spacing:0.02em;
+  }
+
+  .app{
+    width:100%;
+    max-width:560px;
+    padding:18px 16px 40px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+
+  .title{
+    font-size:1.6rem;
+    font-weight:800;
+    text-align:center;
+    letter-spacing:0.12em;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    margin-bottom:6px;
+  }
+  .title .dot{
+    width:14px;height:14px;border-radius:50%;
+    background:var(--red);
+    box-shadow:0 0 12px var(--red-glow);
+    animation:blink 1.6s ease-in-out infinite;
+  }
+  .title .dot.g{background:var(--green); box-shadow:0 0 12px var(--green-glow); animation-delay:.8s;}
+  @keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:.25;} }
+
+  .subtitle{
+    font-size:0.7rem;
+    color:var(--grey-dark);
+    font-weight:600;
+    letter-spacing:0.1em;
+    margin-bottom:14px;
+    text-transform:uppercase;
+  }
+  .subtitle b{ color:var(--ink); }
+
+  .hud{
+    width:100%;
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:8px;
+    margin-bottom:10px;
+  }
+  .stat{
+    background:var(--grey);
+    border:1px solid var(--grey-mid);
+    border-radius:10px;
+    padding:8px 6px;
+    text-align:center;
+    transition:transform .15s ease, background .2s ease;
+  }
+  .stat .label{
+    font-size:0.6rem;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--grey-dark);
+    font-weight:700;
+  }
+  .stat .value{
+    font-size:1.1rem;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+  }
+  .stat.pulse{animation:pop .3s ease;}
+  @keyframes pop{ 0%{transform:scale(1);} 40%{transform:scale(1.12);} 100%{transform:scale(1);} }
+
+  .progress-track{
+    width:100%;
+    height:8px;
+    background:var(--grey);
+    border:1px solid var(--grey-mid);
+    border-radius:6px;
+    overflow:hidden;
+    margin-bottom:14px;
+  }
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg, var(--ink), var(--grey-dark));
+    transition:width .12s linear;
+  }
+
+  .light-banner{
+    width:100%;
+    border-radius:12px;
+    padding:10px 14px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+    font-weight:800;
+    font-size:1rem;
+    letter-spacing:0.14em;
+    border:2px solid var(--ink);
+    background:var(--ink);
+    color:var(--paper);
+    margin-bottom:16px;
+    transition:background .25s ease, border-color .25s ease, box-shadow .25s ease;
+    position:relative;
+  }
+  .light-banner.green{ background:var(--green); border-color:var(--green); box-shadow:0 0 24px var(--green-glow); }
+  .light-banner.red{ background:var(--red); border-color:var(--red); box-shadow:0 0 24px var(--red-glow); animation:redPulse .55s ease-in-out infinite; }
+  .light-banner.flicker{ animation:flickerWarn .12s steps(1) 3; }
+  @keyframes redPulse{ 0%,100%{filter:brightness(1);} 50%{filter:brightness(1.25);} }
+  @keyframes flickerWarn{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+  .light-banner .lamp{
+    width:12px;height:12px;border-radius:50%;
+    background:var(--paper);
+    opacity:.9;
+  }
+
+  .stage-wrap{
+    position:relative;
+    width:100%;
+    aspect-ratio: 3 / 4;
+    background:
+      repeating-linear-gradient(180deg, transparent 0 38px, var(--grey) 38px 39px),
+      linear-gradient(180deg, #ffffff 0%, #f4f4f4 60%, #eaeaea 100%);
+    border:2px solid var(--ink);
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,0.08);
+  }
+  .stage-wrap.paused .track-lane, .stage-wrap.paused .doll{ filter:blur(2px) brightness(0.9); }
+
+  .doll{
+    position:absolute;
+    top:14px; left:50%;
+    transform:translateX(-50%) rotateY(180deg) scale(1);
+    width:64px; height:88px;
+    transition:transform .5s cubic-bezier(.68,-0.4,.32,1.4);
+    z-index:5;
+    filter:drop-shadow(0 4px 6px rgba(0,0,0,0.25));
+  }
+  .doll.watching{ transform:translateX(-50%) rotateY(0deg) scale(1); }
+  .doll.zoom{ transform:translateX(-50%) rotateY(0deg) scale(1.35); }
+  .doll svg{ width:100%; height:100%; display:block; }
+  .doll-eye{ fill:var(--ink); transition:fill .2s ease; }
+  .doll.watching .doll-eye{ fill:var(--red); filter:drop-shadow(0 0 4px var(--red)); }
+
+  .finish-line{
+    position:absolute;
+    top:112px; left:0; right:0;
+    height:14px;
+    background:repeating-linear-gradient(90deg, var(--gold) 0 14px, var(--paper) 14px 28px);
+    border-top:2px solid var(--ink);
+    border-bottom:2px solid var(--ink);
+    z-index:4;
+  }
+  .finish-label{
+    position:absolute;
+    top:130px; left:50%; transform:translateX(-50%);
+    font-size:0.6rem; font-weight:800; letter-spacing:.14em;
+    color:var(--grey-dark); z-index:4;
+  }
+
+  .track-lane{ position:absolute; left:0; right:0; bottom:0; top:0; }
+
+  .player{
+    position:absolute;
+    bottom:6%;
+    left:50%;
+    width:34px; height:34px;
+    transform:translateX(-50%);
+    transition:bottom .06s linear, filter .15s ease;
+    z-index:6;
+  }
+  .player svg{width:100%;height:100%;display:block; filter:drop-shadow(0 3px 4px rgba(0,0,0,.3));}
+  .player.moving{ animation:bob .3s ease-in-out infinite; }
+  @keyframes bob{ 0%,100%{transform:translateX(-50%) translateY(0);} 50%{transform:translateX(-50%) translateY(-3px);} }
+  .player.eliminated{ animation:fall .6s ease forwards; }
+  @keyframes fall{ 0%{transform:translateX(-50%) rotate(0deg); opacity:1;} 100%{transform:translateX(-50%) rotate(95deg) translateY(6px); opacity:.35;} }
+
+  .trail{
+    position:absolute;
+    width:5px; height:5px; border-radius:50%;
+    background:var(--grey-mid);
+    z-index:2;
+    animation:trailFade .5s ease forwards;
+    pointer-events:none;
+  }
+  @keyframes trailFade{ 0%{opacity:.6; transform:scale(1);} 100%{opacity:0; transform:scale(0.3);} }
+
+  .shake{ animation:shakeScreen .4s ease; }
+  @keyframes shakeScreen{
+    0%,100%{transform:translateX(0);}
+    20%{transform:translateX(-8px) rotate(-0.4deg);}
+    40%{transform:translateX(7px) rotate(0.4deg);}
+    60%{transform:translateX(-5px);}
+    80%{transform:translateX(4px);}
+  }
+
+  .flash{
+    position:absolute; inset:0; background:var(--red);
+    opacity:0; pointer-events:none; z-index:9; mix-blend-mode:multiply;
+  }
+  .flash.on{ animation:flashOut .5s ease forwards; }
+  @keyframes flashOut{ 0%{opacity:.55;} 100%{opacity:0;} }
+
+  .stamp{
+    position:absolute; top:40%; left:50%;
+    transform:translate(-50%,-50%) scale(0.6) rotate(-8deg);
+    font-size:1.6rem; font-weight:900; letter-spacing:.06em;
+    color:var(--red); border:4px solid var(--red);
+    padding:4px 14px; border-radius:8px;
+    background:rgba(255,255,255,0.85);
+    z-index:15; opacity:0; pointer-events:none;
+  }
+  .stamp.show{ animation:stampIn .55s cubic-bezier(.2,1.6,.4,1) forwards; }
+  @keyframes stampIn{
+    0%{ opacity:0; transform:translate(-50%,-50%) scale(0.3) rotate(-8deg); }
+    60%{ opacity:1; transform:translate(-50%,-50%) scale(1.15) rotate(-8deg); }
+    100%{ opacity:0; transform:translate(-50%,-50%) scale(1) rotate(-8deg); }
+  }
+
+  .floatpts{
+    position:absolute; left:50%; bottom:22%;
+    transform:translateX(-50%);
+    font-size:0.85rem; font-weight:800; color:var(--green);
+    z-index:14; opacity:0; pointer-events:none;
+    text-shadow:0 1px 2px rgba(0,0,0,0.15);
+  }
+  .floatpts.show{ animation:floatUp 1s ease forwards; }
+  @keyframes floatUp{
+    0%{ opacity:0; transform:translate(-50%,0); }
+    20%{ opacity:1; }
+    100%{ opacity:0; transform:translate(-50%,-42px); }
+  }
+
+  .particle{
+    position:absolute; width:6px; height:6px; border-radius:1px;
+    background:var(--ink); z-index:10; opacity:0.9;
+    animation:confetti 1.1s ease-out forwards;
+  }
+  @keyframes confetti{
+    0%{ transform:translateY(0) rotate(0deg); opacity:1; }
+    100%{ transform:translateY(140px) rotate(400deg); opacity:0; }
+  }
+
+  .trophy{
+    position:absolute; top:36%; left:50%;
+    transform:translate(-50%,-50%) scale(0);
+    font-size:2.4rem; z-index:15;
+  }
+  .trophy.show{ animation:trophyPop .6s cubic-bezier(.2,1.8,.4,1) forwards; }
+  @keyframes trophyPop{ 0%{transform:translate(-50%,-50%) scale(0) rotate(-15deg);} 70%{transform:translate(-50%,-50%) scale(1.2) rotate(6deg);} 100%{transform:translate(-50%,-50%) scale(1) rotate(0deg);} }
+
+  .overlay{
+    position:absolute; inset:0;
+    background:rgba(255,255,255,0.97);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; gap:10px; padding:24px;
+    z-index:20;
+    opacity:0; pointer-events:none;
+    transition:opacity .3s ease;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .overlay h2{ font-size:1.5rem; letter-spacing:.08em; }
+  .overlay h2.win{ color:var(--green); }
+  .overlay h2.lose{ color:var(--red); }
+  .overlay p{ color:var(--grey-dark); font-weight:600; font-size:0.9rem; }
+  .best-badge{
+    display:inline-block; margin-top:2px;
+    background:var(--ink); color:var(--paper);
+    font-size:0.7rem; font-weight:800; letter-spacing:.08em;
+    padding:4px 10px; border-radius:20px;
+    animation:pop .4s ease;
+  }
+
+  .diff-select{
+    display:flex; gap:8px; margin-top:6px;
+  }
+  .diff-btn{
+    border:2px solid var(--ink); background:var(--paper); color:var(--ink);
+    padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.75rem;
+    letter-spacing:.06em; cursor:pointer; transition:all .15s ease;
+  }
+  .diff-btn.active{ background:var(--ink); color:var(--paper); }
+
+  .controls{ display:flex; gap:10px; margin-top:16px; width:100%; }
+  button.primary{
+    flex:1; border:2px solid var(--ink); background:var(--ink); color:var(--paper);
+    font-weight:800; letter-spacing:.08em; padding:12px 10px; border-radius:10px;
+    cursor:pointer; font-size:0.85rem; transition:transform .12s ease, background .15s ease, color .15s ease;
+  }
+  button.primary:active{ transform:scale(0.96); }
+  button.ghost{ background:var(--paper); color:var(--ink); }
+  button:disabled{ opacity:.35; cursor:not-allowed; }
+
+  .hint{ margin-top:14px; font-size:0.75rem; color:var(--grey-dark); text-align:center; line-height:1.5; }
+  .hint b{color:var(--ink);}
+
+  .lives{ display:flex; gap:4px; justify-content:center; margin-top:2px; }
+  .life-dot{ width:8px;height:8px;border-radius:50%; background:var(--ink); transition:background .2s ease, transform .2s ease; }
+  .life-dot.lost{ background:var(--grey-mid); transform:scale(0.6); }
+
+  .touch-controls{ display:none; margin-top:14px; width:100%; justify-content:center; }
+  .touch-btn{
+    width:64px; height:64px; border-radius:50%; border:2px solid var(--ink); background:var(--paper);
+    display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+    user-select:none; -webkit-user-select:none; touch-action:none;
+  }
+  .touch-btn:active{ background:var(--ink); color:var(--paper); }
+  @media (max-width:520px){ .touch-controls{ display:flex; } }
+
+  .pause-btn{
+    position:absolute; top:10px; right:10px; z-index:21;
+    width:32px; height:32px; border-radius:8px;
+    border:2px solid var(--ink); background:rgba(255,255,255,0.85);
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    font-weight:800;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="title"><span class="dot"></span> RED LIGHT / GREEN LIGHT <span class="dot g"></span></div>
+  <div class="subtitle">Best this session: <b id="bestVal">0</b></div>
+
+  <div class="hud">
+    <div class="stat" id="statScore"><div class="label">Score</div><div class="value" id="scoreVal">0</div></div>
+    <div class="stat" id="statTime"><div class="label">Time</div><div class="value" id="timeVal">60</div></div>
+    <div class="stat" id="statDist"><div class="label">Distance</div><div class="value" id="distVal">100m</div></div>
+    <div class="stat" id="statLives">
+      <div class="label">Lives</div>
+      <div class="lives" id="livesRow"></div>
+    </div>
+  </div>
+
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+  <div class="light-banner red" id="lightBanner">
+    <span class="lamp"></span><span id="lightText">GET READY</span><span class="lamp"></span>
+  </div>
+
+  <div class="stage-wrap" id="stage">
+    <button class="pause-btn" id="pauseBtn" title="Pause (Esc)">||</button>
+    <div class="flash" id="flash"></div>
+    <div class="stamp" id="stamp">CAUGHT!</div>
+    <div class="floatpts" id="floatpts"></div>
+    <div class="trophy" id="trophy">&#127942;</div>
+
+    <div class="doll" id="doll">
+      <svg viewBox="0 0 64 88">
+        <ellipse cx="32" cy="20" rx="16" ry="18" fill="#fff" stroke="#0a0a0a" stroke-width="2.5"/>
+        <path d="M16 14 C16 4, 48 4, 48 14 L48 22 C48 10, 16 10, 16 22 Z" fill="#0a0a0a"/>
+        <circle class="doll-eye" cx="25" cy="20" r="2.6"/>
+        <circle class="doll-eye" cx="39" cy="20" r="2.6"/>
+        <path d="M25 28 Q32 32 39 28" stroke="#0a0a0a" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <rect x="14" y="36" width="36" height="40" rx="10" fill="#0a0a0a"/>
+        <rect x="18" y="40" width="28" height="18" rx="4" fill="#ff2d3d"/>
+      </svg>
+    </div>
+
+    <div class="finish-line"></div>
+    <div class="finish-label">FINISH</div>
+
+    <div class="track-lane" id="trackLane">
+      <div class="player" id="player">
+        <svg viewBox="0 0 34 34">
+          <circle cx="17" cy="17" r="16" fill="#0a0a0a"/>
+          <circle cx="17" cy="17" r="16" fill="none" stroke="#fff" stroke-width="1.5" opacity="0.15"/>
+          <circle cx="12.5" cy="15" r="2" fill="#fff"/>
+          <circle cx="21.5" cy="15" r="2" fill="#fff"/>
+          <path d="M11 21 Q17 25 23 21" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="overlay show" id="overlay">
+      <h2 id="overlayTitle">READY?</h2>
+      <p id="overlayText">Move only on GREEN LIGHT. Pick a difficulty and press START.</p>
+      <div class="diff-select" id="diffSelect">
+        <button class="diff-btn" data-diff="easy">EASY</button>
+        <button class="diff-btn active" data-diff="normal">NORMAL</button>
+        <button class="diff-btn" data-diff="hard">HARD</button>
+      </div>
+      <div id="bestBadgeSlot"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="startBtn">START</button>
+    <button class="primary ghost" id="restartBtn" disabled>RESTART</button>
+  </div>
+
+  <div class="touch-controls">
+    <div class="touch-btn" id="touchForward">&#9650;</div>
+  </div>
+
+  <div class="hint">
+    Move with <b>&uarr; / W</b> (hold to advance). React fast when it turns green for a speed bonus.
+    Press <b>Esc</b> or the pause icon to pause.
+  </div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const trackLane = document.getElementById('trackLane');
+  const player = document.getElementById('player');
+  const doll = document.getElementById('doll');
+  const lightBanner = document.getElementById('lightBanner');
+  const lightText = document.getElementById('lightText');
+  const flash = document.getElementById('flash');
+  const stamp = document.getElementById('stamp');
+  const floatpts = document.getElementById('floatpts');
+  const trophy = document.getElementById('trophy');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayText = document.getElementById('overlayText');
+  const diffSelect = document.getElementById('diffSelect');
+  const bestBadgeSlot = document.getElementById('bestBadgeSlot');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const scoreVal = document.getElementById('scoreVal');
+  const timeVal = document.getElementById('timeVal');
+  const distVal = document.getElementById('distVal');
+  const bestVal = document.getElementById('bestVal');
+  const livesRow = document.getElementById('livesRow');
+  const statTime = document.getElementById('statTime');
+  const statLives = document.getElementById('statLives');
+  const progressFill = document.getElementById('progressFill');
+  const touchForward = document.getElementById('touchForward');
+
+  const TRACK_METERS = 100;
+  const START_LIVES = 3;
+  const MAX_BOTTOM_PCT = 88;
+  const REACTION_WINDOW = 320; // ms window for reaction bonus after green
+
+  const DIFF = {
+    easy:   { time: 75, speed: 13, mult: 1.35 },
+    normal: { time: 60, speed: 14, mult: 1.0 },
+    hard:   { time: 48, speed: 15, mult: 0.68 }
+  };
+  let difficulty = 'normal';
+
+  let running = false;
+  let paused = false;
+  let progress = 0;
+  let lives = START_LIVES;
+  let score = 0;
+  let bestScore = 0;
+  let timeLeft = DIFF.normal.time;
+  let light = 'red';
+  let moving = false;
+  let eliminatedNow = false;
+  let lightTimeoutId = null;
+  let gameTimerId = null;
+  let rafId = null;
+  let lastFrame = 0;
+  let keysDown = new Set();
+  let greenSince = 0;
+  let reactionBonusGiven = true;
+
+  const FORWARD_KEYS = ['ArrowUp','w','W'];
+
+  // ---------- AUDIO ----------
+  let actx = null;
+  function ensureAudio(){
+    if(!actx){ try{ actx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ actx = null; } }
+  }
+  function beep(freq, dur, type='sine', vol=0.18, delay=0){
+    if(!actx) return;
+    const t0 = actx.currentTime + delay;
+    const osc = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(actx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function sfxGreen(){ beep(880, 0.18, 'square', 0.15); }
+  function sfxRed(){ beep(220, 0.28, 'sawtooth', 0.18); }
+  function sfxElim(){ beep(140, 0.35, 'sawtooth', 0.25); beep(90, 0.4, 'square', 0.2, 0.08); }
+  function sfxWin(){ [523,659,784,1047].forEach((f,i)=>beep(f,0.22,'triangle',0.2,i*0.14)); }
+  function sfxLose(){ beep(160,0.5,'sawtooth',0.2); beep(110,0.6,'sawtooth',0.2,0.15); }
+  function sfxStep(){ beep(400 + Math.random()*80, 0.05, 'square', 0.05); }
+  function sfxBonus(){ beep(1046,0.12,'sine',0.15); beep(1318,0.14,'sine',0.15,0.06); }
+  function sfxWarn(){ beep(500,0.06,'square',0.08); }
+
+  // ---------- UI helpers ----------
+  function renderLives(){
+    livesRow.innerHTML = '';
+    for(let i=0;i<START_LIVES;i++){
+      const d = document.createElement('div');
+      d.className = 'life-dot' + (i >= lives ? ' lost' : '');
+      livesRow.appendChild(d);
+    }
+  }
+  function pulse(el){ el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+  function updateHUD(){
+    scoreVal.textContent = score;
+    timeVal.textContent = Math.max(0, Math.ceil(timeLeft));
+    distVal.textContent = Math.max(0, Math.round(TRACK_METERS - progress)) + 'm';
+    progressFill.style.width = Math.min(100, (progress/TRACK_METERS)*100) + '%';
+  }
+  function setPlayerPosition(){
+    const pct = Math.min(progress / TRACK_METERS, 1) * MAX_BOTTOM_PCT + 4;
+    player.style.bottom = pct + '%';
+  }
+  function showOverlay(title, text, cls){
+    overlayTitle.textContent = title;
+    overlayTitle.className = cls || '';
+    overlayText.textContent = text;
+    overlay.classList.add('show');
+  }
+  function hideOverlay(){ overlay.classList.remove('show'); }
+
+  diffSelect.querySelectorAll('.diff-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      if(running) return;
+      diffSelect.querySelectorAll('.diff-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      difficulty = btn.dataset.diff;
+    });
+  });
+
+  // ---------- Light cycle ----------
+  function difficultyFactor(){
+    const distFactor = Math.min(progress / TRACK_METERS, 1);
+    const timeFactor = 1 - Math.min(timeLeft / DIFF[difficulty].time, 1);
+    return Math.min(1, (distFactor * 0.7 + timeFactor * 0.3));
+  }
+  function scheduleNextLight(){
+    if(!running || paused) return;
+    const df = difficultyFactor();
+    const dm = DIFF[difficulty].mult;
+    let min, max;
+    if(light === 'red'){ min = (900 - df*250)*dm; max = (2200 - df*700)*dm; }
+    else { min = (1200 - df*500)*dm; max = (2800 - df*1400)*dm; }
+    min = Math.max(320, min); max = Math.max(min+150, max);
+    const dur = min + Math.random()*(max-min);
+    if(dur > 500){
+      setTimeout(()=>{ if(running && !paused) { lightBanner.classList.add('flicker'); sfxWarn(); } }, Math.max(0, dur - 260));
+    }
+    lightTimeoutId = setTimeout(toggleLight, dur);
+  }
+  function toggleLight(){
+    if(!running || paused) return;
+    lightBanner.classList.remove('flicker');
+    light = (light === 'red') ? 'green' : 'red';
+    applyLightVisual();
+    scheduleNextLight();
+  }
+  function applyLightVisual(){
+    if(light === 'green'){
+      lightBanner.className = 'light-banner green';
+      lightText.textContent = 'GREEN LIGHT — GO';
+      doll.classList.remove('watching');
+      sfxGreen();
+      greenSince = performance.now();
+      reactionBonusGiven = false;
+    } else {
+      lightBanner.className = 'light-banner red';
+      lightText.textContent = 'RED LIGHT — FREEZE';
+      doll.classList.add('watching');
+      sfxRed();
+    }
+  }
+
+  // ---------- Game flow ----------
+  function resetState(){
+    progress = 0; lives = START_LIVES; score = 0;
+    timeLeft = DIFF[difficulty].time;
+    light = 'red'; moving = false; eliminatedNow = false;
+    reactionBonusGiven = true;
+    player.classList.remove('eliminated','moving');
+    doll.classList.remove('zoom');
+    setPlayerPosition(); renderLives(); updateHUD(); applyLightVisual();
+    bestBadgeSlot.innerHTML = '';
+  }
+
+  function startGame(){
+    ensureAudio();
+    if(actx && actx.state === 'suspended') actx.resume();
+    resetState();
+    running = true; paused = false;
+    hideOverlay();
+    startBtn.disabled = true; restartBtn.disabled = false;
+    diffSelect.querySelectorAll('.diff-btn').forEach(b=>b.disabled = true);
+    lastFrame = performance.now();
+    scheduleNextLight();
+    gameTimerId = setInterval(tickTimer, 1000);
+    rafId = requestAnimationFrame(loop);
+  }
+  function stopGame(){
+    running = false;
+    clearTimeout(lightTimeoutId); clearInterval(gameTimerId); cancelAnimationFrame(rafId);
+    diffSelect.querySelectorAll('.diff-btn').forEach(b=>b.disabled = false);
+  }
+
+  function togglePause(){
+    if(!running) return;
+    paused = !paused;
+    stage.classList.toggle('paused', paused);
+    if(paused){
+      clearTimeout(lightTimeoutId); clearInterval(gameTimerId); cancelAnimationFrame(rafId);
+      showOverlay('PAUSED', 'Press Esc or the pause icon to resume.');
+      diffSelect.style.display = 'none';
+    } else {
+      hideOverlay();
+      lastFrame = performance.now();
+      scheduleNextLight();
+      gameTimerId = setInterval(tickTimer, 1000);
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+  pauseBtn.addEventListener('click', togglePause);
+  window.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') togglePause(); });
+
+  function tickTimer(){
+    if(!running || paused) return;
+    timeLeft -= 1; pulse(statTime); updateHUD();
+    if(timeLeft <= 0) loseGame('TIME UP', 'You ran out of time before reaching the finish line.');
+  }
+
+  function loop(now){
+    if(!running || paused) return;
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    const anyForward = FORWARD_KEYS.some(k => keysDown.has(k)) || moving;
+
+    if(anyForward && !eliminatedNow){
+      if(light === 'green'){
+        if(!reactionBonusGiven && (now - greenSince) <= REACTION_WINDOW){
+          reactionBonusGiven = true;
+          score += 30;
+          sfxBonus();
+          showFloatPts('+30 QUICK!');
+        } else {
+          reactionBonusGiven = true;
+        }
+        const speed = DIFF[difficulty].speed;
+        progress = Math.min(TRACK_METERS, progress + speed * dt);
+        score += Math.round(speed * dt * 4);
+        setPlayerPosition();
+        player.classList.add('moving');
+        updateHUD();
+        if(Math.random() < 0.35) spawnTrail();
+        if(Math.random() < 0.06) sfxStep();
+        if(progress >= TRACK_METERS){ winGame(); return; }
+      } else if(light === 'red'){
+        eliminate();
+      }
+    } else {
+      player.classList.remove('moving');
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function spawnTrail(){
+    const t = document.createElement('div');
+    t.className = 'trail';
+    t.style.left = '50%';
+    t.style.bottom = player.style.bottom;
+    trackLane.appendChild(t);
+    setTimeout(()=>t.remove(), 500);
+  }
+  function showFloatPts(text){
+    floatpts.textContent = text;
+    floatpts.classList.remove('show'); void floatpts.offsetWidth;
+    floatpts.classList.add('show');
+  }
+
+  function eliminate(){
+    eliminatedNow = true;
+    lives -= 1;
+    renderLives(); pulse(statLives);
+    stage.classList.add('shake');
+    flash.classList.add('on');
+    doll.classList.add('zoom');
+    stamp.classList.remove('show'); void stamp.offsetWidth; stamp.classList.add('show');
+    sfxElim();
+    setTimeout(()=>{ stage.classList.remove('shake'); }, 420);
+    setTimeout(()=>{ flash.classList.remove('on'); }, 500);
+    setTimeout(()=>{ doll.classList.remove('zoom'); }, 550);
+
+    if(lives <= 0){
+      player.classList.add('eliminated');
+      setTimeout(()=> loseGame('ELIMINATED', 'You moved on red light. Better luck next time.'), 550);
+    } else {
+      progress = Math.max(0, progress - 6);
+      setPlayerPosition();
+      setTimeout(()=>{ eliminatedNow = false; }, 650);
+    }
+  }
+
+  function checkBest(){
+    const isNew = score > bestScore;
+    if(isNew){ bestScore = score; bestVal.textContent = bestScore; }
+    return isNew;
+  }
+
+  function winGame(){
+    stopGame();
+    score += Math.max(0, Math.round(timeLeft * 8)) + lives * 50;
+    scoreVal.textContent = score;
+    const isNew = checkBest();
+    burstConfetti();
+    trophy.classList.remove('show'); void trophy.offsetWidth; trophy.classList.add('show');
+    sfxWin();
+    startBtn.disabled = false;
+    showOverlay('YOU MADE IT!', `Finished with ${lives} ${lives===1?'life':'lives'} left · Score ${score}`, 'win');
+    if(isNew){ bestBadgeSlot.innerHTML = '<div class="best-badge">NEW BEST</div>'; }
+    diffSelect.style.display = 'flex';
+  }
+  function loseGame(title, text){
+    stopGame();
+    sfxLose();
+    const isNew = checkBest();
+    startBtn.disabled = false;
+    showOverlay(title, text + ` Final score: ${score}`, 'lose');
+    if(isNew && score > 0){ bestBadgeSlot.innerHTML = '<div class="best-badge">NEW BEST</div>'; }
+    diffSelect.style.display = 'flex';
+  }
+
+  function burstConfetti(){
+    for(let i=0;i<24;i++){
+      const p = document.createElement('div');
+      p.className = 'particle';
+      p.style.left = (10 + Math.random()*80) + '%';
+      p.style.top = (10 + Math.random()*20) + '%';
+      p.style.background = Math.random() > 0.5 ? '#0a0a0a' : (Math.random()>0.5 ? '#17c964' : '#ff2d3d');
+      p.style.animationDelay = (Math.random()*0.3) + 's';
+      stage.appendChild(p);
+      setTimeout(()=>p.remove(), 1500);
+    }
+  }
+
+  // ---------- Input ----------
+  window.addEventListener('keydown', (e) => {
+    if(FORWARD_KEYS.includes(e.key)){
+      e.preventDefault();
+      if(!keysDown.has(e.key)){
+        keysDown.add(e.key);
+        if(running && !paused && light === 'red' && !eliminatedNow) eliminate();
+      }
+    }
+  });
+  window.addEventListener('keyup', (e) => { if(FORWARD_KEYS.includes(e.key)) keysDown.delete(e.key); });
+
+  touchForward.addEventListener('touchstart', (e)=>{
+    e.preventDefault(); moving = true;
+    if(running && !paused && light === 'red' && !eliminatedNow) eliminate();
+  }, {passive:false});
+  touchForward.addEventListener('touchend', (e)=>{ e.preventDefault(); moving = false; }, {passive:false});
+  touchForward.addEventListener('mousedown', ()=>{
+    moving = true;
+    if(running && !paused && light === 'red' && !eliminatedNow) eliminate();
+  });
+  window.addEventListener('mouseup', ()=>{ moving = false; });
+
+  startBtn.addEventListener('click', ()=>{ diffSelect.style.display='flex'; startGame(); });
+  restartBtn.addEventListener('click', ()=>{ diffSelect.style.display='flex'; startGame(); });
+
+  resetState();
+  showOverlay('READY?', 'Move only on GREEN LIGHT. Pick a difficulty and press START.');
+})();
+</script>
+</body>
+</html>
