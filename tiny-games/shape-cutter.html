@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Candy Shape Cutter</title>
+<style>
+  :root{
+    --ink:#0a0a0a;
+    --paper:#ffffff;
+    --grey:#e8e8e8;
+    --grey-mid:#c7c7c7;
+    --grey-dark:#4a4a4a;
+    --green:#17c964;
+    --green-glow: rgba(23,201,100,0.45);
+    --red:#ff2d3d;
+    --red-glow: rgba(255,45,61,0.5);
+    --gold:#d4af37;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    overflow-x:hidden;
+    letter-spacing:0.02em;
+    touch-action: none;
+  }
+
+  .app{
+    width:100%;
+    max-width:560px;
+    padding:18px 16px 40px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+
+  .title{
+    font-size:1.6rem;
+    font-weight:800;
+    text-align:center;
+    letter-spacing:0.12em;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    margin-bottom:6px;
+  }
+  .title .dot{
+    width:14px;height:14px;border-radius:50%;
+    background:var(--red);
+    box-shadow:0 0 12px var(--red-glow);
+    animation:blink 1.6s ease-in-out infinite;
+  }
+  .title .dot.g{background:var(--green); box-shadow:0 0 12px var(--green-glow); animation-delay:.8s;}
+  @keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:.25;} }
+
+  .subtitle{
+    font-size:0.7rem;
+    color:var(--grey-dark);
+    font-weight:600;
+    letter-spacing:0.1em;
+    margin-bottom:14px;
+    text-transform:uppercase;
+  }
+  .subtitle b{ color:var(--ink); }
+
+  .hud{
+    width:100%;
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
+    gap:8px;
+    margin-bottom:10px;
+  }
+  .stat{
+    background:var(--grey);
+    border:1px solid var(--grey-mid);
+    border-radius:10px;
+    padding:8px 4px;
+    text-align:center;
+    transition:transform .15s ease, background .2s ease;
+  }
+  .stat .label{
+    font-size:0.6rem;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--grey-dark);
+    font-weight:700;
+  }
+  .stat .value{
+    font-size:1.1rem;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+  }
+  .stat.pulse{animation:pop .3s ease;}
+  @keyframes pop{ 0%{transform:scale(1);} 40%{transform:scale(1.12);} 100%{transform:scale(1);} }
+
+  .progress-track{
+    width:100%;
+    height:8px;
+    background:var(--grey);
+    border:1px solid var(--grey-mid);
+    border-radius:6px;
+    overflow:hidden;
+    margin-bottom:14px;
+  }
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg, var(--ink), var(--grey-dark));
+    transition:width .12s linear;
+  }
+
+  .stage-wrap{
+    position:relative;
+    width:100%;
+    aspect-ratio: 3 / 4;
+    background:var(--ink);
+    border:2px solid var(--ink);
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,0.08);
+  }
+  
+  #gameCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+
+  .shake{ animation:shakeScreen .4s ease; }
+  @keyframes shakeScreen{
+    0%,100%{transform:translateX(0);}
+    20%{transform:translateX(-8px) rotate(-0.4deg);}
+    40%{transform:translateX(7px) rotate(0.4deg);}
+    60%{transform:translateX(-5px);}
+    80%{transform:translateX(4px);}
+  }
+
+  .flash{
+    position:absolute; inset:0; background:var(--red);
+    opacity:0; pointer-events:none; z-index:9; mix-blend-mode:multiply;
+  }
+  .flash.on{ animation:flashOut .5s ease forwards; }
+  @keyframes flashOut{ 0%{opacity:.55;} 100%{opacity:0;} }
+
+  .overlay{
+    position:absolute; inset:0;
+    background:rgba(255,255,255,0.97);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; gap:10px; padding:24px;
+    z-index:20;
+    opacity:0; pointer-events:none;
+    transition:opacity .3s ease;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .overlay h2{ font-size:1.5rem; letter-spacing:.08em; }
+  .overlay h2.win{ color:var(--green); }
+  .overlay h2.lose{ color:var(--red); }
+  .overlay p{ color:var(--grey-dark); font-weight:600; font-size:0.9rem; line-height:1.6; }
+  .overlay p b{ color:var(--ink); }
+  
+  .controls{ display:flex; gap:10px; margin-top:16px; width:100%; }
+  button.primary{
+    flex:1; border:2px solid var(--ink); background:var(--ink); color:var(--paper);
+    font-weight:800; letter-spacing:.08em; padding:12px 10px; border-radius:10px;
+    cursor:pointer; font-size:0.85rem; transition:transform .12s ease, background .15s ease, color .15s ease;
+  }
+  button.primary:active{ transform:scale(0.96); }
+  button.ghost{ background:var(--paper); color:var(--ink); }
+
+  .hint{ margin-top:14px; font-size:0.75rem; color:var(--grey-dark); text-align:center; line-height:1.5; }
+  .hint b{color:var(--ink);}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="title"><span class="dot"></span> CANDY SHAPE CUTTER <span class="dot g"></span></div>
+  <div class="subtitle">Best Score: <b id="bestVal">0</b></div>
+
+  <div class="hud">
+    <div class="stat" id="statTime"><div class="label">Time</div><div class="value" id="timer">60</div></div>
+    <div class="stat" id="statHealth"><div class="label">Health</div><div class="value" id="health">100</div></div>
+    <div class="stat" id="statAcc"><div class="label">Accuracy</div><div class="value" id="accuracy">100</div></div>
+    <div class="stat" id="statProgress"><div class="label">Progress</div><div class="value" id="progressVal">0</div></div>
+  </div>
+
+  <div class="progress-track"><div class="progress-fill" id="progress-bar"></div></div>
+
+  <div class="stage-wrap" id="stage">
+    <div class="flash" id="flash"></div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div class="overlay show" id="result-screen">
+      <h2 id="result-title">READY?</h2>
+      <p id="final-stats">Hold click and trace the engraved shape.<br>Don't cut outside the lines!</p>
+      <div class="controls">
+        <button class="primary" id="restart-btn">START CUTTING</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">
+    Hold <b>Mouse / Touch</b> to cut. Complete the shape before time runs out. Perfect cuts grant a <b>Combo Bonus</b>.
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  
+  // UI Elements
+  const stage = document.getElementById('stage');
+  const flash = document.getElementById('flash');
+  const timerDisplay = document.getElementById('timer');
+  const healthDisplay = document.getElementById('health');
+  const accDisplay = document.getElementById('accuracy');
+  const progressVal = document.getElementById('progressVal');
+  const progressBar = document.getElementById('progress-bar');
+  const resultScreen = document.getElementById('result-screen');
+  const resultTitle = document.getElementById('result-title');
+  const finalStats = document.getElementById('final-stats');
+  const restartBtn = document.getElementById('restart-btn');
+  const bestVal = document.getElementById('bestVal');
+  const statTime = document.getElementById('statTime');
+  const statHealth = document.getElementById('statHealth');
+  const statAcc = document.getElementById('statAcc');
+  const statProgress = document.getElementById('statProgress');
+
+  // Game State
+  let gameState = 'idle';
+  let health = 100;
+  let timeLeft = 60;
+  let totalErrors = 0;
+  let isDrawing = false;
+  let currentShape = [];
+  let targetPoints = [];
+  let tracedPoints = []; // Boolean array matching targetPoints
+  let pointsTraced = 0;
+  let timerInterval;
+  let bestScore = 0;
+
+  // Shape Definitions (Normalized 0-1 coordinates)
+  function generateDensePath(vertices, segmentsPerEdge = 40) {
+    let path = [];
+    for(let i=0; i<vertices.length; i++) {
+      let p1 = vertices[i];
+      let p2 = vertices[(i+1)%vertices.length];
+      for(let j=0; j<segmentsPerEdge; j++) {
+        let t = j / segmentsPerEdge;
+        path.push({
+          x: p1.x + (p2.x - p1.x) * t,
+          y: p1.y + (p2.y - p1.y) * t
+        });
+      }
+    }
+    return path;
+  }
+
+  const shapes = [
+    // Circle
+    Array.from({length: 120}, (_, i) => {
+      const angle = (i / 120) * Math.PI * 2;
+      return { x: 0.5 + 0.3 * Math.cos(angle), y: 0.5 + 0.3 * Math.sin(angle) };
+    }),
+    // Triangle
+    generateDensePath([{x:0.5,y:0.2}, {x:0.8,y:0.75}, {x:0.2,y:0.75}]),
+    // Square
+    generateDensePath([{x:0.25,y:0.25}, {x:0.75,y:0.25}, {x:0.75,y:0.75}, {x:0.25,y:0.75}]),
+    // Star
+    (() => {
+      let verts = [];
+      for(let i=0; i<10; i++) {
+        const r = i % 2 === 0 ? 0.35 : 0.15;
+        const angle = (i / 10) * Math.PI * 2 - Math.PI/2;
+        verts.push({ x: 0.5 + r * Math.cos(angle), y: 0.5 + r * Math.sin(angle) });
+      }
+      return generateDensePath(verts, 15);
+    })()
+  ];
+
+  function initGame() {
+    gameState = 'playing';
+    health = 100;
+    timeLeft = 60;
+    totalErrors = 0;
+    pointsTraced = 0;
+    tracedPoints = [];
+    
+    // Choose random shape
+    const randomIdx = Math.floor(Math.random() * shapes.length);
+    currentShape = shapes[randomIdx];
+    
+    resultScreen.classList.remove('show');
+    resize();
+    updateHUD();
+    
+    clearInterval(timerInterval);
+    startTimer();
+    requestAnimationFrame(gameLoop);
+  }
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(dpr, dpr);
+
+    targetPoints = currentShape.map(p => ({
+      x: p.x * rect.width,
+      y: p.y * rect.height
+    }));
+
+    // Initialize traced array if empty or wrong size
+    if (tracedPoints.length !== targetPoints.length) {
+      tracedPoints = new Array(targetPoints.length).fill(false);
+    }
+  }
+
+  function startTimer() {
+    timerInterval = setInterval(() => {
+      if (gameState !== 'playing') return;
+      timeLeft--;
+      pulse(statTime);
+      updateHUD();
+      if (timeLeft <= 0) endGame(false, "Time's Up!");
+    }, 1000);
+  }
+
+  function getDistance(p1, p2) {
+    return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+  }
+
+  function handleInput(e) {
+    if (gameState !== 'playing' || !isDrawing) return;
+    
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+    const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+    
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    
+    let minDist = Infinity;
+    let isOutside = true;
+
+    // Check distance to all target points
+    for (let i = 0; i < targetPoints.length; i++) {
+      const dist = getDistance({ x, y }, targetPoints[i]);
+      if (dist < minDist) minDist = dist;
+      
+      // Tolerance radius for "on path"
+      if (dist < 25) { 
+        isOutside = false;
+        if (!tracedPoints[i]) {
+          tracedPoints[i] = true;
+          pointsTraced++;
+        }
+      }
+    }
+
+    // Penalty logic
+    if (isOutside) {
+      health -= 1.5;
+      totalErrors++;
+      
+      // Visual feedback for error
+      stage.classList.add('shake');
+      flash.classList.add('on');
+      setTimeout(() => stage.classList.remove('shake'), 400);
+      setTimeout(() => flash.classList.remove('on'), 500);
+      
+      if (health <= 0) {
+        health = 0;
+        endGame(false, "Candy Crumbled!");
+      }
+    }
+
+    updateHUD();
+
+    // Win condition
+    if (pointsTraced === targetPoints.length) {
+      endGame(true, "Perfect Cut!");
+    }
+  }
+
+  function pulse(el){ el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+
+  function updateHUD() {
+    timerDisplay.innerText = timeLeft;
+    healthDisplay.innerText = Math.max(0, Math.floor(health));
+    
+    const progress = (pointsTraced / targetPoints.length) * 100;
+    progressVal.innerText = Math.floor(progress);
+    progressBar.style.width = progress + '%';
+    if (progress > 0 && progress < 100) pulse(statProgress);
+    
+    const acc = Math.max(0, 100 - (totalErrors / 2));
+    accDisplay.innerText = Math.floor(acc);
+  }
+
+  function endGame(success, message) {
+    gameState = 'finished';
+    clearInterval(timerInterval);
+    isDrawing = false;
+    
+    resultScreen.classList.add('show');
+    resultTitle.innerText = success ? "SUCCESS!" : "FAILED!";
+    resultTitle.className = success ? "win" : "lose";
+    
+    const acc = Math.floor(Math.max(0, 100 - (totalErrors / 2)));
+    const comboBonus = (acc === 100 && success) ? 500 : 0;
+    const timeBonus = success ? timeLeft * 10 : 0;
+    const finalScore = Math.floor((acc * 10) + timeBonus + comboBonus);
+    
+    if (finalScore > bestScore) {
+      bestScore = finalScore;
+      bestVal.innerText = bestScore;
+    }
+    
+    finalStats.innerHTML = `
+      ${message}<br><br>
+      Accuracy: <b>${acc}%</b><br>
+      Time Bonus: <b>${timeBonus}</b><br>
+      Combo Bonus: <b>${comboBonus}</b><br>
+      <br>
+      <b style="font-size:1.2rem; color:var(--ink);">Score: ${finalScore}</b>
+    `;
+    
+    restartBtn.innerText = "Play Next Shape";
+  }
+
+  function draw() {
+    const rect = canvas.getBoundingClientRect();
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    // 1. Draw Dark Chocolate Candy Base
+    ctx.fillStyle = "#1a1a1a"; 
+    ctx.fillRect(0, 0, rect.width, rect.height);
+    
+    // Add subtle texture (dots)
+    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+    for(let x=20; x<rect.width; x+=40) {
+      for(let y=20; y<rect.height; y+=40) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    // 2. Draw Engraved Shape (The Guide)
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    targetPoints.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Draw User's Cut (Visual feedback)
+    if (pointsTraced > 0) {
+      ctx.strokeStyle = "#ff2d3d"; // Candy Red
+      ctx.lineWidth = 6;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.shadowColor = "rgba(255, 45, 61, 0.6)";
+      ctx.shadowBlur = 10;
+      
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < targetPoints.length; i++) {
+        if (tracedPoints[i]) {
+          if (!started) {
+            ctx.moveTo(targetPoints[i].x, targetPoints[i].y);
+            started = true;
+          } else {
+            // Connect only if previous was traced to avoid jumping
+            if (tracedPoints[i-1] || (i===0 && tracedPoints[targetPoints.length-1])) {
+              ctx.lineTo(targetPoints[i].x, targetPoints[i].y);
+            } else {
+              ctx.moveTo(targetPoints[i].x, targetPoints[i].y);
+            }
+          }
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0; // reset shadow
+    }
+  }
+
+  function gameLoop() {
+    draw();
+    if (gameState === 'playing' || gameState === 'finished') {
+      requestAnimationFrame(gameLoop);
+    }
+  }
+
+  // Event Listeners
+  canvas.addEventListener('mousedown', (e) => { isDrawing = true; handleInput(e); });
+  window.addEventListener('mouseup', () => { isDrawing = false; });
+  canvas.addEventListener('mousemove', handleInput);
+
+  canvas.addEventListener('touchstart', (e) => { isDrawing = true; handleInput(e); }, {passive: false});
+  canvas.addEventListener('touchend', () => { isDrawing = false; });
+  canvas.addEventListener('touchmove', handleInput, {passive: false});
+
+  restartBtn.addEventListener('click', initGame);
+  window.addEventListener('resize', () => {
+    if (gameState === 'playing' || gameState === 'finished') resize();
+  });
+
+  // Initial setup
+  resize();
+  draw();
+})();
+</script>
+</body>
+</html>
